@@ -3060,6 +3060,8 @@ function paintStarEditors() {
         </div>
       </div>`).join('');
   }
+  const hostSig = document.getElementById('starAdminTasks');
+  if (hostSig) hostSig.dataset.sig = JSON.stringify(getStarTasks()) + '|' + JSON.stringify(getStarStages());
   paintOperatorEditor();
 }
 
@@ -3106,7 +3108,10 @@ function removeStarStage(index) {
 
 function renderStarAdmin() {
   const host = document.getElementById('starAdminTasks');
-  if (host && (!host.dataset.ready || (!host.contains(document.activeElement) && document.querySelectorAll('[data-star-name]').length !== getStarTasks().length))) {
+  const stageHost = document.getElementById('starStageList');
+  const editingStar = (host && host.contains(document.activeElement)) || (stageHost && stageHost.contains(document.activeElement));
+  const sig = JSON.stringify(getStarTasks()) + '|' + JSON.stringify(getStarStages());
+  if (host && !editingStar && host.dataset.sig !== sig) {
     host.dataset.ready = '1';
     paintStarEditors();
   }
