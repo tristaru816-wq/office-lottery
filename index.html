@@ -1549,6 +1549,7 @@ let calYear = new Date().getFullYear();
 let calMonth = new Date().getMonth(); // 0-11
 let calSelected = '';
 let settings = {...DEFAULT_SETTINGS};
+let settingsLoaded = false;
 let currentUser = null;
 let isSpinning = false;
 let wheelRotation = 0;
@@ -1723,6 +1724,7 @@ function initFirebase() {
       } else {
         db.ref('settings').set(DEFAULT_SETTINGS);
       }
+      settingsLoaded = true;
       if (document.getElementById('adminPage').style.display !== 'none') {
         loadSettingsForm();
       }
@@ -1777,6 +1779,7 @@ function loadLocalFallback() {
     winners = [];
     settings = {...DEFAULT_SETTINGS};
   }
+  settingsLoaded = true;
   setTimeout(() => {
     updateEntryUI();
     tryRestoreSession();
@@ -3260,7 +3263,7 @@ function renderStarAdmin() {
   const stageHost = document.getElementById('starStageList');
   const editingStar = (host && host.contains(document.activeElement)) || (stageHost && stageHost.contains(document.activeElement));
   const sig = JSON.stringify(getStarTasks()) + '|' + JSON.stringify(getStarStages());
-  if (host && !editingStar && host.dataset.sig !== sig) {
+  if (host && settingsLoaded && !editingStar && host.dataset.sig !== sig) {
     host.dataset.ready = '1';
     paintStarEditors();
   }
@@ -3295,6 +3298,9 @@ function renderStarAdmin() {
 }
 
 function collectStarSettings() {
+  if (!settingsLoaded) return;
+  const tab = document.getElementById('tab-starSettings');
+  if (!tab || !tab.classList.contains('active')) return;
   collectOperators();
   const names = document.querySelectorAll('[data-star-name]');
   if (!names.length) return;
