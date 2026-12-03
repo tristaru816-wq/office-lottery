@@ -551,6 +551,20 @@
     font-size: 14px;
   }
   .star-dots { letter-spacing: 2px; font-size: 18px; margin: 10px 0 4px; }
+  .star-progress-row { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  .star-progress-left { flex: 0 0 auto; }
+  .star-notice {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid rgba(169,64,100,0.35);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #A94064;
+    background: rgba(255,255,255,0.65);
+  }
+  .star-notice b { display: block; font-weight: 800; margin-bottom: 2px; }
   .star-bar { height: 8px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; margin: 6px 0 10px; }
   .star-bar > span { display: block; height: 100%; background: linear-gradient(90deg,#f4d35e,#e9c46a); width: 0; }
   .star-stage { display: flex; justify-content: space-between; align-items: center; font-size: 13px; line-height: 1.4; padding: 8px 0; gap: 8px; }
@@ -1139,8 +1153,16 @@
         <div class="star-sub" id="starRuleText">每天完成任务各得 1 星，午夜刷新，未完成不累积</div>
         <div id="starTasks"></div>
         <div class="star-dots" id="starDots"></div>
-        <div id="starTodayText" style="font-size:13px;"></div>
-        <div id="starTotalText" style="font-size:13px;margin-top:4px;"></div>
+        <div class="star-progress-row">
+          <div class="star-progress-left">
+            <div id="starTodayText" style="font-size:13px;"></div>
+            <div id="starTotalText" style="font-size:13px;margin-top:4px;"></div>
+          </div>
+          <div class="star-notice">
+            <b>注意提示：</b>
+            不与其他活动共享，兑换条件需当日存款最低100元
+          </div>
+        </div>
         <div class="star-bar"><span id="starBar"></span></div>
         <div id="starStages"></div>
       </div>
