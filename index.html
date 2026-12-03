@@ -1310,7 +1310,7 @@
 
   <div id="tab-starList" class="tab-content">
     <div class="table-wrap panel-card" style="max-width:760px; margin-bottom:14px;">
-      <p style="font-size:13px;color:#A94064;margin:0 0 10px;">会员来兑换奖励后，在这里扣掉星星。清零会把累计变成 0，已解锁记录保留。</p>
+      <p style="font-size:13px;color:#A94064;margin:0 0 10px;">兑换奖励点「扣星」。漏发或要补的点「补星」。清零会把累计变成 0，已解锁记录保留。</p>
       <input type="search" id="starSearch" placeholder="搜索宠爱ID或账号" oninput="renderStarAdmin()" style="width:220px; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,170,210,0.6); background:#fff; color:#A94064; font-size:14px;">
       <table>
         <thead><tr><th>宠爱ID</th><th>账号</th><th>今日</th><th>累计</th><th>已解锁</th><th>今日审核</th></tr></thead>
@@ -1445,17 +1445,13 @@
   </div>
 </div>
 
-<!-- 扣星 -->
+<!-- 扣星 / 补星 -->
 <div class="modal-overlay" id="deductModal">
   <div class="modal" style="background:#fff7fb; color:#A94064; border:1px solid rgba(255,170,210,0.6);">
-    <h2 style="color:#A94064; margin-bottom:8px;">扣除星星</h2>
+    <h2 id="deductTitle" style="color:#A94064; margin-bottom:8px;">扣除星星</h2>
     <p id="deductUserText" style="font-size:14px; margin-bottom:12px;"></p>
-    <input type="number" id="deductAmount" min="1" inputmode="numeric" placeholder="扣几颗" style="width:100%; margin-bottom:14px;">
-    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-      <button class="btn btn-secondary btn-sm" onclick="closeDeductModal()">取消</button>
-      <button class="btn btn-danger btn-sm" onclick="confirmDeduct(true)">清零</button>
-      <button class="btn btn-primary btn-sm" onclick="confirmDeduct(false)">确认扣除</button>
-    </div>
+    <input type="number" id="deductAmount" min="1" inputmode="numeric" placeholder="几颗" style="width:100%; margin-bottom:14px;">
+    <div id="deductActions" style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;"></div>
   </div>
 </div>
 <div class="modal-overlay" id="approveModal">
@@ -2796,19 +2792,32 @@ function saveStarsFor(id, bag) {
   renderParticipantTable();
 }
 
-let deductPick = { id: '' };
+let deductPick = { id: '', mode: 'deduct' };
 
-function openDeductModal(id) {
+function openDeductModal(id, mode) {
   const user = participants[id];
   if (!user) return;
   const bag = starBag(user);
-  deductPick = { id };
+  deductPick = { id, mode: mode === 'add' ? 'add' : 'deduct' };
+  const adding = deductPick.mode === 'add';
+  const title = document.getElementById('deductTitle');
+  if (title) title.textContent = adding ? '补星星' : '扣除星星';
   const text = document.getElementById('deductUserText');
   if (text) text.textContent = `${user.name || ''}（${id}）当前 ${bag.total} 颗`;
   const input = document.getElementById('deductAmount');
   if (input) {
-    input.value = bag.total > 0 ? String(bag.total) : '';
-    input.max = String(Math.max(0, bag.total));
+    input.value = adding ? '1' : (bag.total > 0 ? String(bag.total) : '');
+    input.placeholder = adding ? '补几颗' : '扣几颗';
+    input.max = adding ? '999' : String(Math.max(0, bag.total));
+  }
+  const actions = document.getElementById('deductActions');
+  if (actions) {
+    actions.innerHTML = adding
+      ? `<button class="btn btn-secondary btn-sm" onclick="closeDeductModal()">取消</button>
+         <button class="btn btn-primary btn-sm" onclick="confirmAddStars()">确认补星</button>`
+      : `<button class="btn btn-secondary btn-sm" onclick="closeDeductModal()">取消</button>
+         <button class="btn btn-danger btn-sm" onclick="confirmDeduct(true)">清零</button>
+         <button class="btn btn-primary btn-sm" onclick="confirmDeduct(false)">确认扣除</button>`;
   }
   document.getElementById('deductModal').classList.add('show');
 }
@@ -2816,6 +2825,34 @@ function openDeductModal(id) {
 function closeDeductModal() {
   const modal = document.getElementById('deductModal');
   if (modal) modal.classList.remove('show');
+}
+
+function confirmAddStars() {
+  const id = deductPick.id;
+  const user = participants[id];
+  if (!user) return;
+  const bag = starBag(user);
+  const n = Math.floor(Number(document.getElementById('deductAmount').value));
+  if (!n || n < 1) {
+    showToast('请输入要补的颗数');
+    return;
+  }
+  if (n > 999) {
+    showToast('一次最多补 999 颗');
+    return;
+  }
+  const now = bag.total;
+  bag.total = now + n;
+  if (!Array.isArray(bag.adds)) bag.adds = [];
+  bag.adds.push({
+    time: new Date().toLocaleString('zh-CN', { hour12: false }),
+    amount: n,
+    after: bag.total
+  });
+  if (bag.adds.length > 30) bag.adds = bag.adds.slice(-30);
+  saveStarsFor(id, bag);
+  closeDeductModal();
+  showToast('已补 ' + n + ' 颗，现在 ' + bag.total + ' 颗');
 }
 
 function confirmDeduct(clearAll) {
@@ -3246,9 +3283,14 @@ function renderStarAdmin() {
       return `${task ? task.name : k}${who ? '·' + who : ''}`;
     }).join('、') || '-';
     const deducted = Array.isArray(bag.deducts) ? bag.deducts.reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0;
-    const last = Array.isArray(bag.deducts) && bag.deducts.length ? bag.deducts[bag.deducts.length - 1] : null;
-    const deductNote = deducted ? `<div style="font-size:12px;margin-top:2px;">已扣 ${deducted}${last ? ' · ' + escapeHtml(last.time || '') : ''}</div>` : '';
-    return `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.name)}</td><td>${todayN}/${getStarTasks().length}</td><td>${bag.total}${deductNote}<button type="button" class="btn btn-danger btn-sm" style="width:auto; margin-top:6px; padding:6px 12px;" onclick="openDeductModal('${escapeHtml(p.id)}')">扣星</button></td><td>${escapeHtml(claimed)}</td><td>${escapeHtml(reviewed)}</td></tr>`;
+    const added = Array.isArray(bag.adds) ? bag.adds.reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0;
+    const lastDeduct = Array.isArray(bag.deducts) && bag.deducts.length ? bag.deducts[bag.deducts.length - 1] : null;
+    const lastAdd = Array.isArray(bag.adds) && bag.adds.length ? bag.adds[bag.adds.length - 1] : null;
+    const notes = [];
+    if (added) notes.push(`已补 ${added}${lastAdd ? ' · ' + escapeHtml(lastAdd.time || '') : ''}`);
+    if (deducted) notes.push(`已扣 ${deducted}${lastDeduct ? ' · ' + escapeHtml(lastDeduct.time || '') : ''}`);
+    const deductNote = notes.length ? `<div style="font-size:12px;margin-top:2px;">${notes.join('<br>')}</div>` : '';
+    return `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.name)}</td><td>${todayN}/${getStarTasks().length}</td><td>${bag.total}${deductNote}<div style="display:flex; gap:6px; margin-top:6px;"><button type="button" class="btn btn-primary btn-sm" style="width:auto; padding:6px 12px;" onclick="openDeductModal('${escapeHtml(p.id)}','add')">补星</button><button type="button" class="btn btn-danger btn-sm" style="width:auto; padding:6px 12px;" onclick="openDeductModal('${escapeHtml(p.id)}','deduct')">扣星</button></div></td><td>${escapeHtml(claimed)}</td><td>${escapeHtml(reviewed)}</td></tr>`;
   }).join('');
 }
 
