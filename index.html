@@ -1300,8 +1300,10 @@
   <div id="tab-stars" class="tab-content">
     <div class="panel-card" style="max-width:760px; margin-bottom:14px;">
       <h3 style="margin-bottom:8px;">待审核任务</h3>
-      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">会员点「领取任务」后在这里核实。点「完成」才会发星星。</p>
+      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">会员点「领取任务」后在这里核实。点「完成」并选择操作人，记录会立刻出现在下面。</p>
       <div id="starPendingList"><div class="empty-tip">暂无待审核</div></div>
+      <h3 style="margin:16px 0 8px;">今日审核记录</h3>
+      <div id="starReviewList"><div class="empty-tip">今天还没有审核记录</div></div>
     </div>
     <div class="table-wrap panel-card" style="max-width:760px; margin-bottom:14px;">
       <input type="search" id="starSearch" placeholder="搜索宠爱ID或账号" oninput="renderStarAdmin()" style="width:220px; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,170,210,0.6); background:#fff; color:#A94064; font-size:14px;">
@@ -2921,6 +2923,7 @@ function renderStarPending() {
   });
   if (!items.length) {
     box.innerHTML = '<div class="empty-tip" style="padding:8px;">暂无待审核</div>';
+    renderStarReviews();
     return;
   }
   box.innerHTML = items.map(it => `
@@ -2930,6 +2933,44 @@ function renderStarPending() {
         <button class="btn btn-primary btn-sm" style="width:auto; padding:8px 14px;" onclick="openApproveStar('${it.id}','${it.key}')">完成</button>
         <button class="btn btn-secondary btn-sm" onclick="rejectStar('${it.id}','${it.key}')">退回</button>
       </div>
+    </div>`).join('');
+  renderStarReviews();
+}
+
+function renderStarReviews() {
+  const box = document.getElementById('starReviewList');
+  if (!box) return;
+  const tasks = getStarTasks();
+  const nameOf = key => {
+    const t = tasks.find(x => x.key === key);
+    return t ? t.name : key;
+  };
+  const items = [];
+  Object.values(participants).forEach(p => {
+    if (!p || !p.stars) return;
+    const bag = starBag(p);
+    Object.keys(bag.review || {}).forEach(key => {
+      if (!bag.today[key]) return;
+      const rec = bag.review[key] || {};
+      items.push({
+        id: p.id,
+        name: p.name || '',
+        task: nameOf(key),
+        operator: rec.operator || '',
+        time: rec.time || '',
+        ts: parseLooseDate(rec.time) || 0
+      });
+    });
+  });
+  items.sort((a, b) => b.ts - a.ts);
+  if (!items.length) {
+    box.innerHTML = '<div class="empty-tip" style="padding:8px;">今天还没有审核记录</div>';
+    return;
+  }
+  box.innerHTML = items.map(it => `
+    <div style="padding:8px 0; border-bottom:1px solid rgba(255,170,210,0.35); font-size:14px; line-height:1.5;">
+      <b>${escapeHtml(it.time || '')}</b><br>
+      ${escapeHtml(it.name)}（${escapeHtml(it.id)}）　${escapeHtml(it.task)}　操作人 <b>${escapeHtml(it.operator || '-')}</b>
     </div>`).join('');
 }
 
