@@ -1319,6 +1319,10 @@
       <div id="starAdminTasks"></div>
       <button class="btn btn-add btn-sm" type="button" onclick="addStarStage()" style="margin-top:8px;">＋ 添加阶段</button>
       <div id="starStageList"></div>
+      <hr style="border:none; border-top:1px solid rgba(168,213,255,0.15); margin:16px 0;">
+      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">审核时的操作人。可以改名字、新增或删除，保存后生效。</p>
+      <button class="btn btn-add btn-sm" type="button" onclick="addOperator()">＋ 添加操作人</button>
+      <div id="operatorAdminList"></div>
       <button class="btn btn-primary btn-sm" onclick="saveSettings()">保存集星设置到云端</button>
     </div>
   </div>
@@ -1514,7 +1518,8 @@ const DEFAULT_SETTINGS = {
   starStages: [
     { stars: 10, reward: '阶段福利' },
     { stars: 25, reward: '终极专属福利' }
-  ]
+  ],
+  operators: ['小秋','橙子','咪咪','香奈儿','王宇','cici','xiaozhu','Nala','雪碧','BANK','妮妮']
 };
 
 const COLORS = ['#ff8ec8','#c9b6ff','#8ecbff','#ffd0ea','#b8f3ea','#ffe08a','#f3b6ff','#ffc2a8'];
@@ -2772,8 +2777,62 @@ function saveStarsFor(id, bag) {
   renderParticipantTable();
 }
 
-const OPERATORS = ['小秋','橙子','咪咪','香奈儿','王宇','cici','xiaozhu','Nala','雪碧','BANK','妮妮'];
+const DEFAULT_OPERATORS = ['小秋','橙子','咪咪','香奈儿','王宇','cici','xiaozhu','Nala','雪碧','BANK','妮妮'];
 let approvePick = { id: '', key: '', operator: '' };
+
+function getOperators() {
+  const raw = Array.isArray(settings.operators) ? settings.operators : [];
+  const list = raw.map(name => String(name || '').trim()).filter(Boolean);
+  return list.length ? list : DEFAULT_OPERATORS.slice();
+}
+
+function paintOperatorEditor(force) {
+  const host = document.getElementById('operatorAdminList');
+  if (!host) return;
+  if (!force && host.contains(document.activeElement)) return;
+  host.innerHTML = getOperators().map((name, i) => `
+    <div class="form-group" style="display:flex; gap:8px; align-items:center;">
+      <input type="text" data-operator-name="${i}" value="${escapeHtml(name)}" placeholder="操作人名字" maxlength="20" style="flex:1;">
+      <button type="button" class="btn btn-danger btn-sm" onclick="removeOperator(${i})">删除</button>
+    </div>`).join('');
+}
+
+function collectOperators() {
+  const inputs = document.querySelectorAll('[data-operator-name]');
+  if (!inputs.length) return;
+  const list = [];
+  inputs.forEach(el => {
+    const name = el.value.trim();
+    if (name) list.push(name);
+  });
+  if (list.length) settings.operators = list;
+}
+
+function addOperator() {
+  collectOperators();
+  const list = (Array.isArray(settings.operators) && settings.operators.length ? settings.operators : getOperators()).slice();
+  list.push('新操作人');
+  settings.operators = list;
+  paintOperatorEditor(true);
+  const inputs = document.querySelectorAll('[data-operator-name]');
+  const last = inputs[inputs.length - 1];
+  if (last) last.focus();
+}
+
+function removeOperator(index) {
+  const inputs = Array.from(document.querySelectorAll('[data-operator-name]'));
+  const list = inputs.length ? inputs.map(el => el.value.trim()) : getOperators().slice();
+  const kept = list.filter(Boolean);
+  if (kept.length <= 1 && list[index]) {
+    showToast('至少保留 1 个操作人');
+    return;
+  }
+  if (!confirm('确定删除这个操作人？')) return;
+  list.splice(index, 1);
+  settings.operators = list.filter(Boolean);
+  if (!settings.operators.length) settings.operators = DEFAULT_OPERATORS.slice();
+  paintOperatorEditor(true);
+}
 
 function openApproveStar(id, key) {
   const user = participants[id];
@@ -2784,7 +2843,7 @@ function openApproveStar(id, key) {
   if (text) text.textContent = `${user.name || ''}（${id}）　${task ? task.name : key}`;
   const box = document.getElementById('approveOperators');
   if (box) {
-    box.innerHTML = OPERATORS.map(name =>
+    box.innerHTML = getOperators().map(name =>
       `<button type="button" class="op-btn" data-op="${escapeHtml(name)}" onclick="pickOperator(this)">${escapeHtml(name)}</button>`
     ).join('');
   }
@@ -3001,6 +3060,7 @@ function paintStarEditors() {
         </div>
       </div>`).join('');
   }
+  paintOperatorEditor();
 }
 
 function addStarTask() {
@@ -3073,6 +3133,7 @@ function renderStarAdmin() {
 }
 
 function collectStarSettings() {
+  collectOperators();
   const names = document.querySelectorAll('[data-star-name]');
   if (!names.length) return;
   const tasks = [];
@@ -3870,6 +3931,7 @@ function loadSettingsForm() {
     input.value = '';
   }
   renderStarAdmin();
+  paintOperatorEditor();
 }
 
 function saveSettings() {
