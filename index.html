@@ -1310,6 +1310,7 @@
 
   <div id="tab-starList" class="tab-content">
     <div class="table-wrap panel-card" style="max-width:760px; margin-bottom:14px;">
+      <p style="font-size:13px;color:#A94064;margin:0 0 10px;">会员来兑换奖励后，在这里扣掉星星。清零会把累计变成 0，已解锁记录保留。</p>
       <input type="search" id="starSearch" placeholder="搜索宠爱ID或账号" oninput="renderStarAdmin()" style="width:220px; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,170,210,0.6); background:#fff; color:#A94064; font-size:14px;">
       <table>
         <thead><tr><th>宠爱ID</th><th>账号</th><th>今日</th><th>累计</th><th>已解锁</th><th>今日审核</th></tr></thead>
@@ -1444,7 +1445,19 @@
   </div>
 </div>
 
-<!-- 审核操作人 -->
+<!-- 扣星 -->
+<div class="modal-overlay" id="deductModal">
+  <div class="modal" style="background:#fff7fb; color:#A94064; border:1px solid rgba(255,170,210,0.6);">
+    <h2 style="color:#A94064; margin-bottom:8px;">扣除星星</h2>
+    <p id="deductUserText" style="font-size:14px; margin-bottom:12px;"></p>
+    <input type="number" id="deductAmount" min="1" inputmode="numeric" placeholder="扣几颗" style="width:100%; margin-bottom:14px;">
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <button class="btn btn-secondary btn-sm" onclick="closeDeductModal()">取消</button>
+      <button class="btn btn-danger btn-sm" onclick="confirmDeduct(true)">清零</button>
+      <button class="btn btn-primary btn-sm" onclick="confirmDeduct(false)">确认扣除</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="approveModal">
   <div class="modal" style="background:#fff7fb; color:#A94064; border:1px solid rgba(255,170,210,0.6);">
     <h2 style="color:#A94064; margin-bottom:8px;">选择操作人</h2>
@@ -2783,6 +2796,60 @@ function saveStarsFor(id, bag) {
   renderParticipantTable();
 }
 
+let deductPick = { id: '' };
+
+function openDeductModal(id) {
+  const user = participants[id];
+  if (!user) return;
+  const bag = starBag(user);
+  deductPick = { id };
+  const text = document.getElementById('deductUserText');
+  if (text) text.textContent = `${user.name || ''}（${id}）当前 ${bag.total} 颗`;
+  const input = document.getElementById('deductAmount');
+  if (input) {
+    input.value = bag.total > 0 ? String(bag.total) : '';
+    input.max = String(Math.max(0, bag.total));
+  }
+  document.getElementById('deductModal').classList.add('show');
+}
+
+function closeDeductModal() {
+  const modal = document.getElementById('deductModal');
+  if (modal) modal.classList.remove('show');
+}
+
+function confirmDeduct(clearAll) {
+  const id = deductPick.id;
+  const user = participants[id];
+  if (!user) return;
+  const bag = starBag(user);
+  const now = bag.total;
+  if (now <= 0) {
+    showToast('这个会员没有星星可扣');
+    return;
+  }
+  let n = now;
+  if (!clearAll) {
+    n = Math.floor(Number(document.getElementById('deductAmount').value));
+    if (!n || n < 1) {
+      showToast('请输入要扣除的颗数');
+      return;
+    }
+    if (n > now) n = now;
+  }
+  bag.total = now - n;
+  if (!Array.isArray(bag.deducts)) bag.deducts = [];
+  bag.deducts.push({
+    time: new Date().toLocaleString('zh-CN', { hour12: false }),
+    amount: n,
+    after: bag.total
+  });
+  if (bag.deducts.length > 30) bag.deducts = bag.deducts.slice(-30);
+  saveStarsFor(id, bag);
+  closeDeductModal();
+  showToast('已扣除 ' + n + ' 颗，剩余 ' + bag.total + ' 颗');
+}
+
 const DEFAULT_OPERATORS = ['小秋','橙子','咪咪','香奈儿','王宇','cici','xiaozhu','Nala','雪碧','BANK','妮妮'];
 let approvePick = { id: '', key: '', operator: '' };
 
@@ -3178,7 +3245,10 @@ function renderStarAdmin() {
       const who = bag.review[k] && bag.review[k].operator;
       return `${task ? task.name : k}${who ? '·' + who : ''}`;
     }).join('、') || '-';
-    return `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.name)}</td><td>${todayN}/${getStarTasks().length}</td><td>${bag.total}</td><td>${escapeHtml(claimed)}</td><td>${escapeHtml(reviewed)}</td></tr>`;
+    const deducted = Array.isArray(bag.deducts) ? bag.deducts.reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0;
+    const last = Array.isArray(bag.deducts) && bag.deducts.length ? bag.deducts[bag.deducts.length - 1] : null;
+    const deductNote = deducted ? `<div style="font-size:12px;margin-top:2px;">已扣 ${deducted}${last ? ' · ' + escapeHtml(last.time || '') : ''}</div>` : '';
+    return `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.name)}</td><td>${todayN}/${getStarTasks().length}</td><td>${bag.total}${deductNote}<button type="button" class="btn btn-danger btn-sm" style="width:auto; margin-top:6px; padding:6px 12px;" onclick="openDeductModal('${escapeHtml(p.id)}')">扣星</button></td><td>${escapeHtml(claimed)}</td><td>${escapeHtml(reviewed)}</td></tr>`;
   }).join('');
 }
 
