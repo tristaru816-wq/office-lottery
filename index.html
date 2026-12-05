@@ -1321,7 +1321,7 @@
 
   <div id="tab-starSettings" class="tab-content">
     <div class="panel-card" style="max-width:640px;">
-      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">改任务文案和阶段福利后，点下面保存。可以继续添加任务和阶段。</p>
+      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">改任务文案和阶段福利后，点下面保存。四个入口共用这一份，保存后星际、星辰、星耀、绝色一起生效。</p>
       <button class="btn btn-add btn-sm" type="button" onclick="addStarTask()">＋ 添加任务</button>
       <div id="starAdminTasks"></div>
       <button class="btn btn-add btn-sm" type="button" onclick="addStarStage()" style="margin-top:8px;">＋ 添加阶段</button>
@@ -1541,6 +1541,7 @@ const COLORS = ['#ff8ec8','#c9b6ff','#8ecbff','#ffd0ea','#b8f3ea','#ffe08a','#f3
 
 /* ==================== 全局状态 ==================== */
 let db = null;
+let rawDb = null;
 let prizes = [];
 let participants = {};      // 用对象，key = id
 let winners = [];
@@ -1570,6 +1571,17 @@ function currentDept() {
 function deptPrefix() {
   const d = currentDept();
   return d.root ? '' : ('depts/' + d.key);
+}
+
+function sharedSettingsRef() {
+  return rawDb ? rawDb.ref('sharedSettings') : db.ref('settings');
+}
+
+function writeSharedSettings(value, done) {
+  const ref = sharedSettingsRef();
+  const job = ref.set(value);
+  if (done) job.then(done);
+  return job;
 }
 
 function storeKey(name) {
@@ -1616,7 +1628,7 @@ function initFirebase() {
 
   try {
     firebase.initializeApp(firebaseConfig);
-    const rawDb = firebase.database();
+    rawDb = firebase.database();
     db = {
       ref: function(path) {
         if (path == null) path = '/';
@@ -1717,12 +1729,10 @@ function initFirebase() {
       updateCheckinUI();
     });
 
-    db.ref('settings').on('value', (snap) => {
+    sharedSettingsRef().on('value', (snap) => {
       const val = snap.val();
       if (val) {
         settings = Object.assign({}, DEFAULT_SETTINGS, val);
-      } else {
-        db.ref('settings').set(DEFAULT_SETTINGS);
       }
       settingsLoaded = true;
       if (document.getElementById('adminPage').style.display !== 'none') {
@@ -4142,8 +4152,8 @@ function saveSettings() {
   }
 
   if (db && isFirebaseReady) {
-    db.ref('settings').set(settings).then(() => {
-      showToast('设置已同步到云端');
+    writeSharedSettings(settings, () => {
+      showToast('设置已同步到四个入口');
       updateEntryUI();
     });
   } else {
@@ -4157,7 +4167,7 @@ function setOpenNow() {
   settings.openTime = '';
   document.getElementById('settingOpenTime').value = '';
   if (db && isFirebaseReady) {
-    db.ref('settings').update({ openTime: '' }).then(() => {
+    sharedSettingsRef().update({ openTime: '' }).then(() => {
       showToast('已立即开放抽奖');
       updateEntryUI();
     });
@@ -4257,8 +4267,7 @@ function resetAllData() {
       participants: null,
       winners: null,
       checkins: null,
-      chat: null,
-      settings: DEFAULT_SETTINGS
+      chat: null
     }).then(() => showToast('已重置当前部门'));
   } else {
     prizes = [...DEFAULT_PRIZES];
