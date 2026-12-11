@@ -1722,8 +1722,6 @@ function initFirebase() {
       const val = snap.val();
       if (val) {
         settings = Object.assign({}, DEFAULT_SETTINGS, val);
-      } else {
-        db.ref('settings').set(DEFAULT_SETTINGS);
       }
       settingsLoaded = true;
       if (document.getElementById('adminPage').style.display !== 'none') {
@@ -3298,6 +3296,18 @@ function renderStarAdmin() {
   }).join('');
 }
 
+function isDefaultStarTasks(tasks) {
+  const d = DEFAULT_SETTINGS.starTasks;
+  if (!Array.isArray(tasks) || tasks.length !== d.length) return false;
+  return tasks.every((t, i) => t.name === d[i].name && (t.desc || '') === (d[i].desc || ''));
+}
+
+function isDefaultStarStages(stages) {
+  const d = DEFAULT_SETTINGS.starStages;
+  if (!Array.isArray(stages) || stages.length !== d.length) return false;
+  return stages.every((s, i) => Number(s.stars) === Number(d[i].stars) && (s.reward || '') === (d[i].reward || ''));
+}
+
 function collectStarSettings() {
   if (!settingsLoaded) return;
   const tab = document.getElementById('tab-starSettings');
@@ -3315,19 +3325,27 @@ function collectStarSettings() {
       desc: desc ? desc.value.trim() : ''
     });
   });
-  settings.starTasks = tasks;
   const stageInputs = document.querySelectorAll('[data-stage-stars]');
-  if (stageInputs.length) {
-    const stages = [];
-    stageInputs.forEach((el, i) => {
-      const reward = document.querySelector(`[data-stage-reward="${i}"]`);
-      stages.push({
-        stars: Math.max(1, Number(el.value) || 1),
-        reward: (reward && reward.value.trim()) || '福利'
-      });
+  const stages = [];
+  stageInputs.forEach((el, i) => {
+    const reward = document.querySelector(`[data-stage-reward="${i}"]`);
+    stages.push({
+      stars: Math.max(1, Number(el.value) || 1),
+      reward: (reward && reward.value.trim()) || '福利'
     });
-    settings.starStages = stages;
+  });
+  const existingTasks = getStarTasks();
+  const existingStages = getStarStages();
+  if (isDefaultStarTasks(tasks) && !isDefaultStarTasks(existingTasks)) {
+    showToast('任务还是默认内容，没有覆盖原来的设置');
+    return;
   }
+  if (stages.length && isDefaultStarStages(stages) && !isDefaultStarStages(existingStages)) {
+    showToast('奖励还是默认内容，没有覆盖原来的设置');
+    return;
+  }
+  settings.starTasks = tasks;
+  if (stages.length) settings.starStages = stages;
 }
 
 function showResult(prize, code) {
