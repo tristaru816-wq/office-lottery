@@ -1435,7 +1435,7 @@
   <div id="tab-audit" class="tab-content">
     <div class="panel-card" style="max-width:820px;">
       <h3 style="margin-bottom:8px;">修改纪录</h3>
-      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">新增、修改、删除、保存都要填写操作人名字，这里会留下纪录。只看当前入口。</p>
+      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">只记录实际改动。例如保存奖品会显示「一等奖 100%」，保存转盘设置会显示「ID 12345678 5次」。</p>
       <input type="search" id="auditSearch" placeholder="搜索操作人、动作或内容" oninput="renderAuditLog()" style="width:100%; max-width:320px; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,170,210,0.6); background:#fff; color:#A94064; font-size:14px;">
       <div class="table-wrap">
         <table>
@@ -3673,32 +3673,74 @@ function handleImageUpload(e, index) {
 }
 
 function addPrize() {
-  askOperator('新增奖品', currentDept().name, function() {
-    const maxId = prizes.reduce((m, p) => Math.max(m, p.id || 0), 0);
-    prizes.push({
-      id: maxId + 1,
-      name: '新奖品',
-      desc: '',
-      amount: '',
-      image: '',
-      weight: 10,
-      color: COLORS[prizes.length % COLORS.length]
-    });
-    renderAdminPrizes();
+  const maxId = prizes.reduce((m, p) => Math.max(m, p.id || 0), 0);
+  prizes.push({
+    id: maxId + 1,
+    name: '新奖品',
+    desc: '',
+    amount: '',
+    image: '',
+    weight: 10,
+    color: COLORS[prizes.length % COLORS.length]
   });
+  renderAdminPrizes();
 }
 
 function removePrize(index) {
-  const name = (prizes[index] && prizes[index].name) || ('第' + (index + 1) + '个奖品');
-  askOperator('删除奖品', name, function() {
-    prizes.splice(index, 1);
-    renderAdminPrizes();
+  prizes.splice(index, 1);
+  renderAdminPrizes();
+}
+
+function collectPrizeDraft() {
+  const draft = prizes.map(p => Object.assign({}, p));
+  document.querySelectorAll('.prize-admin-card').forEach(card => {
+    const index = Number(card.dataset.index);
+    if (!draft[index]) return;
+    card.querySelectorAll('[data-field]').forEach(inp => {
+      const field = inp.dataset.field;
+      draft[index][field] = field === 'weight' ? Math.max(0, Number(inp.value) || 0) : inp.value.trim();
+    });
   });
+  return draft;
+}
+
+function describePrizeDiff(before, after) {
+  const total = after.reduce((sum, p) => sum + (Number(p.weight) || 0), 0) || 1;
+  const beforeById = {};
+  before.forEach(p => { beforeById[p.id] = p; });
+  const afterIds = {};
+  const lines = [];
+  after.forEach(p => {
+    afterIds[p.id] = true;
+    const pct = Math.round((Number(p.weight) || 0) / total * 100);
+    const old = beforeById[p.id];
+    if (!old) {
+      lines.push(`新增 ${p.name || '未命名'} ${pct}%${p.amount ? ' ' + p.amount : ''}`);
+      return;
+    }
+    const bits = [];
+    if ((old.name || '') !== (p.name || '')) bits.push(`名称 ${old.name || '空'}→${p.name || '空'}`);
+    if (String(old.weight || 0) !== String(p.weight || 0)) bits.push(`${pct}%`);
+    if ((old.amount || '') !== (p.amount || '')) bits.push(`金额 ${p.amount || '空'}`);
+    if ((old.desc || '') !== (p.desc || '')) bits.push(`说明 ${p.desc || '空'}`);
+    if ((old.image || '') !== (p.image || '')) bits.push('换了图片');
+    if (bits.length) lines.push(`${p.name || old.name || '奖品'} ${bits.join(' ')}`);
+  });
+  before.forEach(p => {
+    if (!afterIds[p.id]) lines.push(`删除 ${p.name || '未命名'}`);
+  });
+  return lines.join('；');
 }
 
 function savePrizes() {
-  const names = prizes.map(p => p.name).filter(Boolean).join('、');
-  askOperator('保存奖品', names || '当前入口奖品', function() { savePrizesCore(); });
+  const before = prizes.map(p => Object.assign({}, p));
+  const draft = collectPrizeDraft();
+  const detail = describePrizeDiff(before, draft);
+  if (!detail) {
+    showToast('奖品没有修改');
+    return;
+  }
+  askOperator('保存奖品', detail, function() { savePrizesCore(); });
 }
 
 function savePrizesCore() {
@@ -4281,6 +4323,72 @@ function loadSettingsForm() {
   paintOperatorEditor();
 }
 
+function parseQuotaText(text) {
+  const customQuota = {};
+  String(text || '').split(/\n/).forEach(line => {
+    const parts = line.trim().split(/[\s,，]+/);
+    if (parts.length >= 2 && /^\d{8}$/.test(parts[0])) {
+      customQuota[parts[0]] = Math.max(1, Math.min(99, Number(parts[1]) || 1));
+    }
+  });
+  return customQuota;
+}
+
+function describeSettingsDiff() {
+  const active = document.querySelector('.tab-content.active');
+  const tab = active ? active.id : '';
+  const lines = [];
+  if (tab === 'tab-settings') {
+    const max = Math.max(1, Math.min(99, Number(document.getElementById('settingMaxSpins').value) || 1));
+    if (Number(settings.maxSpins || 1) !== max) lines.push(`默认次数 ${settings.maxSpins || 1}→${max}`);
+    const pwd = (document.getElementById('settingPassword').value || '').trim();
+    if (pwd && pwd !== settings.password) lines.push('修改了管理密码');
+    const nextQuota = parseQuotaText(document.getElementById('settingQuotaText') && document.getElementById('settingQuotaText').value);
+    const oldQuota = settings.customQuota || {};
+    Object.keys(nextQuota).forEach(id => {
+      if (Number(oldQuota[id]) !== Number(nextQuota[id])) lines.push(`ID ${id} ${nextQuota[id]}次`);
+    });
+    Object.keys(oldQuota).forEach(id => {
+      if (nextQuota[id] == null) lines.push(`删除次数 ID ${id}`);
+    });
+    const localVal = document.getElementById('settingOpenTime').value;
+    const nextOpen = localVal ? new Date(localVal).toISOString() : '';
+    if ((settings.openTime || '') !== nextOpen) lines.push(nextOpen ? `开放时间 ${localVal.replace('T', ' ')}` : '清除开放时间');
+  }
+  if (tab === 'tab-checkinSettings') {
+    const daily = Math.max(0, Math.min(99, Number(document.getElementById('settingCheckinDaily') && document.getElementById('settingCheckinDaily').value) || 0));
+    const b3 = Math.max(0, Math.min(99, Number(document.getElementById('settingCheckin3') && document.getElementById('settingCheckin3').value) || 0));
+    const b7 = Math.max(0, Math.min(99, Number(document.getElementById('settingCheckin7') && document.getElementById('settingCheckin7').value) || 0));
+    if (Number(settings.checkinDaily || 0) !== daily) lines.push(`每日签到 ${daily}次`);
+    if (Number(settings.checkinBonus3 || 0) !== b3) lines.push(`连续3天 ${b3}次`);
+    if (Number(settings.checkinBonus7 || 0) !== b7) lines.push(`连续7天 ${b7}次`);
+    const rewardOn = document.getElementById('settingCheckinRewardOn');
+    if (rewardOn && !!rewardOn.checked !== !!settings.checkinRewardOn) lines.push(rewardOn.checked ? '打开签到奖励' : '关闭签到奖励');
+    const dailyText = document.getElementById('settingCheckinDailyText');
+    if (dailyText && dailyText.value.trim() !== (settings.checkinDailyText || '')) lines.push(`文案 ${dailyText.value.trim()}`);
+  }
+  if (tab === 'tab-starSettings') {
+    document.querySelectorAll('[data-star-name]').forEach((el, i) => {
+      const desc = document.querySelector(`[data-star-desc="${i}"]`);
+      const old = (getStarTasks()[i]) || {};
+      const name = el.value.trim();
+      const text = desc ? desc.value.trim() : '';
+      if (name !== (old.name || '') || text !== (old.desc || '')) lines.push(`${name || ('任务' + (i + 1))} ${text}`);
+    });
+    document.querySelectorAll('[data-stage-stars]').forEach((el, i) => {
+      const reward = document.querySelector(`[data-stage-reward="${i}"]`);
+      const old = (getStarStages()[i]) || {};
+      const stars = Math.max(1, Number(el.value) || 1);
+      const text = reward ? reward.value.trim() : '';
+      if (stars !== Number(old.stars || 0) || text !== (old.reward || '')) lines.push(`${stars}星 ${text}`);
+    });
+    const ops = Array.from(document.querySelectorAll('[data-operator-name]')).map(el => el.value.trim()).filter(Boolean);
+    const oldOps = getOperators();
+    if (ops.join('|') !== oldOps.join('|')) lines.push(`操作人 ${ops.join('、')}`);
+  }
+  return lines.join('；');
+}
+
 function saveSettings() {
   const active = document.querySelector('.tab-content.active');
   const id = active ? active.id : '';
@@ -4288,7 +4396,12 @@ function saveSettings() {
   if (id === 'tab-starSettings') action = '保存集星设置';
   else if (id === 'tab-checkinSettings') action = '保存签到设置';
   else if (id === 'tab-settings') action = '保存转盘设置';
-  askOperator(action, currentDept().name, function() { saveSettingsCore(); });
+  const detail = describeSettingsDiff();
+  if (!detail) {
+    showToast('没有修改内容');
+    return;
+  }
+  askOperator(action, detail, function() { saveSettingsCore(); });
 }
 
 function saveSettingsCore() {
