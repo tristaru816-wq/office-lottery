@@ -1208,6 +1208,7 @@
     <button class="tab-btn" onclick="switchTab('stars')">集星任务审核</button>
     <button class="tab-btn" onclick="switchTab('starList')">集星名单</button>
     <button class="tab-btn" onclick="switchTab('starSettings')">集星设置</button>
+    <button class="tab-btn" onclick="switchTab('audit')">修改纪录</button>
   </div>
 
   <div id="tab-home" class="tab-content active">
@@ -1430,9 +1431,35 @@
       </div>
     </div>
   </div>
+
+  <div id="tab-audit" class="tab-content">
+    <div class="panel-card" style="max-width:820px;">
+      <h3 style="margin-bottom:8px;">修改纪录</h3>
+      <p style="font-size:13px;color:#A94064;margin-bottom:10px;">新增、修改、删除、保存都要填写操作人名字，这里会留下纪录。只看当前入口。</p>
+      <input type="search" id="auditSearch" placeholder="搜索操作人、动作或内容" oninput="renderAuditLog()" style="width:100%; max-width:320px; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,170,210,0.6); background:#fff; color:#A94064; font-size:14px;">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>内容</th></tr></thead>
+          <tbody id="auditTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </div>
 
-<!-- 密码弹窗 -->
+<!-- 操作人纪录 -->
+<div class="modal-overlay" id="auditModal">
+  <div class="modal" style="background:#fff7fb; color:#A94064; border:1px solid rgba(255,170,210,0.6);">
+    <h2 style="color:#A94064; margin-bottom:8px;">填写操作人</h2>
+    <p id="auditActionText" style="font-size:14px; margin-bottom:12px;"></p>
+    <input type="text" id="auditOperatorInput" maxlength="20" placeholder="输入你的名字" style="width:100%; margin-bottom:10px;">
+    <div id="auditOperatorChips" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-bottom:14px;"></div>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn btn-secondary btn-sm" onclick="closeAuditModal()">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="confirmAuditOperator()">确认</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="passwordModal">
   <div class="modal password-modal">
     <h2>主办人验证</h2>
@@ -1740,6 +1767,13 @@ function initFirebase() {
       const msgs = val ? (Array.isArray(val) ? val : Object.values(val)) : [];
       msgs.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
       renderChat(msgs);
+    });
+
+    db.ref('auditLogs').on('value', (snap) => {
+      const val = snap.val() || {};
+      auditLogs = Object.keys(val).map(k => Object.assign({ _key: k }, val[k]));
+      auditLogs.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+      renderAuditLog();
     });
 
     setTimeout(purgeOldRecords, 4000);
@@ -2618,6 +2652,11 @@ function adminMakeupCheckin() {
     showToast('这一天已经签过');
     return;
   }
+  askOperator('补签到', `${t.id} ${t.date}`, function() { adminMakeupCheckinCore(t); });
+}
+
+function adminMakeupCheckinCore(t) {
+  if (!t) return;
   const name = (participants[t.id] && participants[t.id].name) || t.id;
   const rec = {
     id: t.id,
@@ -2663,14 +2702,15 @@ function adminRemoveCheckin() {
     showToast('这一天没有签到记录');
     return;
   }
-  if (!confirm('确定移除 ' + t.id + ' 在 ' + t.date + ' 的签到？')) return;
-  dropCheckins(t.id, t.date);
-  syncCheckinState(t.id);
-  showToast('已移除该日签到');
-  adminLookupCheckin();
-  renderCheckinTable();
-  updateCheckinUI();
-  renderStarPanel();
+  askOperator('移除签到', `${t.id} ${t.date}`, function() {
+    dropCheckins(t.id, t.date);
+    syncCheckinState(t.id);
+    showToast('已移除该日签到');
+    adminLookupCheckin();
+    renderCheckinTable();
+    updateCheckinUI();
+    renderStarPanel();
+  });
 }
 
 function adminClearUserCheckins() {
@@ -2679,13 +2719,15 @@ function adminClearUserCheckins() {
     showToast('宠爱ID必须是8位数字');
     return;
   }
-  if (!confirm('确定清空 ' + id + ' 的全部签到？')) return;
-  dropCheckins(id, '');
-  syncCheckinState(id);
-  showToast('已清空该ID全部签到');
-  adminLookupCheckin();
-  renderCheckinTable();
-  updateCheckinUI();
+  askOperator('清空全部签到', id, function() {
+    dropCheckins(id, '');
+    syncCheckinState(id);
+    showToast('已清空该ID全部签到');
+    adminLookupCheckin();
+    renderCheckinTable();
+    updateCheckinUI();
+    renderStarPanel();
+  });
 }
 
 function listOf(val, fallback) {
@@ -2795,6 +2837,79 @@ function saveStarsFor(id, bag) {
 }
 
 let deductPick = { id: '', mode: 'deduct' };
+let auditLogs = [];
+let auditPending = null;
+
+function askOperator(action, detail, next) {
+  auditPending = { action, detail: detail || '', next };
+  const text = document.getElementById('auditActionText');
+  if (text) text.textContent = action + (detail ? '　' + detail : '');
+  const input = document.getElementById('auditOperatorInput');
+  if (input) input.value = sessionStorage.getItem('auditOperator') || '';
+  const chips = document.getElementById('auditOperatorChips');
+  if (chips) {
+    const names = (typeof getOperators === 'function' ? getOperators() : []).filter(Boolean);
+    chips.innerHTML = names.map(n => `<button type="button" class="btn btn-secondary btn-sm" style="width:auto; padding:6px 10px;" onclick="pickAuditOperator('${escapeHtml(n)}')">${escapeHtml(n)}</button>`).join('');
+  }
+  const modal = document.getElementById('auditModal');
+  if (modal) modal.classList.add('show');
+  setTimeout(() => { if (input) input.focus(); }, 40);
+}
+
+function pickAuditOperator(name) {
+  const input = document.getElementById('auditOperatorInput');
+  if (input) input.value = name;
+}
+
+function closeAuditModal() {
+  const modal = document.getElementById('auditModal');
+  if (modal) modal.classList.remove('show');
+  auditPending = null;
+}
+
+function confirmAuditOperator() {
+  const input = document.getElementById('auditOperatorInput');
+  const name = (input && input.value || '').trim();
+  if (!name) {
+    showToast('请输入操作人名字');
+    return;
+  }
+  const pending = auditPending;
+  auditPending = null;
+  sessionStorage.setItem('auditOperator', name);
+  const modal = document.getElementById('auditModal');
+  if (modal) modal.classList.remove('show');
+  writeAudit(name, pending && pending.action, pending && pending.detail);
+  if (pending && pending.next) pending.next(name);
+}
+
+function writeAudit(operator, action, detail) {
+  const rec = {
+    time: new Date().toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' }),
+    operator: operator || '',
+    action: action || '',
+    detail: detail || '',
+    dept: currentDept().name
+  };
+  if (db && isFirebaseReady) {
+    db.ref('auditLogs').push().set(rec);
+  } else {
+    auditLogs.unshift(rec);
+    renderAuditLog();
+  }
+}
+
+function renderAuditLog() {
+  const tbody = document.getElementById('auditTable');
+  if (!tbody) return;
+  const key = ((document.getElementById('auditSearch') && document.getElementById('auditSearch').value) || '').trim().toLowerCase();
+  const rows = auditLogs.filter(r => !key || [r.operator, r.action, r.detail, r.time].join(' ').toLowerCase().includes(key));
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-tip">还没有修改纪录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.slice(0, 200).map(r => `<tr><td>${escapeHtml(r.time || '')}</td><td><b>${escapeHtml(r.operator || '')}</b></td><td>${escapeHtml(r.action || '')}</td><td>${escapeHtml(r.detail || '')}</td></tr>`).join('');
+}
 
 function openDeductModal(id, mode) {
   const user = participants[id];
@@ -2833,7 +2948,6 @@ function confirmAddStars() {
   const id = deductPick.id;
   const user = participants[id];
   if (!user) return;
-  const bag = starBag(user);
   const n = Math.floor(Number(document.getElementById('deductAmount').value));
   if (!n || n < 1) {
     showToast('请输入要补的颗数');
@@ -2843,6 +2957,14 @@ function confirmAddStars() {
     showToast('一次最多补 999 颗');
     return;
   }
+  closeDeductModal();
+  askOperator('补星星', `${user.name || ''}(${id}) +${n}`, function() { confirmAddStarsCore(id, n); });
+}
+
+function confirmAddStarsCore(id, n) {
+  const user = participants[id];
+  if (!user) return;
+  const bag = starBag(user);
   const now = bag.total;
   bag.total = now + n;
   if (!Array.isArray(bag.adds)) bag.adds = [];
@@ -2853,7 +2975,6 @@ function confirmAddStars() {
   });
   if (bag.adds.length > 30) bag.adds = bag.adds.slice(-30);
   saveStarsFor(id, bag);
-  closeDeductModal();
   showToast('已补 ' + n + ' 颗，现在 ' + bag.total + ' 颗');
 }
 
@@ -2876,6 +2997,17 @@ function confirmDeduct(clearAll) {
     }
     if (n > now) n = now;
   }
+  closeDeductModal();
+  askOperator(clearAll ? '清零星星' : '扣除星星', `${user.name || ''}(${id}) -${n}`, function() { confirmDeductCore(id, n); });
+}
+
+function confirmDeductCore(id, n) {
+  const user = participants[id];
+  if (!user) return;
+  const bag = starBag(user);
+  const now = bag.total;
+  if (now <= 0 || n < 1) return;
+  if (n > now) n = now;
   bag.total = now - n;
   if (!Array.isArray(bag.deducts)) bag.deducts = [];
   bag.deducts.push({
@@ -2885,7 +3017,6 @@ function confirmDeduct(clearAll) {
   });
   if (bag.deducts.length > 30) bag.deducts = bag.deducts.slice(-30);
   saveStarsFor(id, bag);
-  closeDeductModal();
   showToast('已扣除 ' + n + ' 颗，剩余 ' + bag.total + ' 颗');
 }
 
@@ -3002,16 +3133,19 @@ function approveStar(id, key, operator) {
   };
   bag.total += 1;
   saveStarsFor(id, bag);
+  writeAudit(operator, '审核完成集星', `${user.name || ''}(${id}) ${key}`);
   showToast('已完成，操作人 ' + operator);
 }
 
 function rejectStar(id, key) {
   const user = participants[id];
   if (!user) return;
-  const bag = starBag(user);
-  delete bag.pending[key];
-  saveStarsFor(id, bag);
-  showToast('已退回');
+  askOperator('退回集星任务', `${user.name || ''}(${id}) ${key}`, function() {
+    const bag = starBag(user);
+    delete bag.pending[key];
+    saveStarsFor(id, bag);
+    showToast('已退回');
+  });
 }
 
 function renderStarPending() {
@@ -3479,6 +3613,7 @@ function switchTab(name) {
   document.getElementById('tab-' + name).classList.add('active');
   if (name === 'winners') renderParticipantTable();
   if (name === 'stars' || name === 'starList' || name === 'starSettings') renderStarAdmin();
+  if (name === 'audit') renderAuditLog();
 }
 
 /* 奖品管理 */
@@ -3538,26 +3673,35 @@ function handleImageUpload(e, index) {
 }
 
 function addPrize() {
-  const maxId = prizes.reduce((m, p) => Math.max(m, p.id || 0), 0);
-  prizes.push({
-    id: maxId + 1,
-    name: '新奖品',
-    desc: '',
-    amount: '',
-    image: '',
-    weight: 10,
-    color: COLORS[prizes.length % COLORS.length]
+  askOperator('新增奖品', currentDept().name, function() {
+    const maxId = prizes.reduce((m, p) => Math.max(m, p.id || 0), 0);
+    prizes.push({
+      id: maxId + 1,
+      name: '新奖品',
+      desc: '',
+      amount: '',
+      image: '',
+      weight: 10,
+      color: COLORS[prizes.length % COLORS.length]
+    });
+    renderAdminPrizes();
   });
-  renderAdminPrizes();
 }
 
 function removePrize(index) {
-  if (!confirm('确定删除该奖品？')) return;
-  prizes.splice(index, 1);
-  renderAdminPrizes();
+  const name = (prizes[index] && prizes[index].name) || ('第' + (index + 1) + '个奖品');
+  askOperator('删除奖品', name, function() {
+    prizes.splice(index, 1);
+    renderAdminPrizes();
+  });
 }
 
 function savePrizes() {
+  const names = prizes.map(p => p.name).filter(Boolean).join('、');
+  askOperator('保存奖品', names || '当前入口奖品', function() { savePrizesCore(); });
+}
+
+function savePrizesCore() {
   const cards = document.querySelectorAll('.prize-admin-card');
   cards.forEach(card => {
     const index = Number(card.dataset.index);
@@ -3719,11 +3863,13 @@ function renderParticipantTable() {
 function clearParticipants() {
   const fromVal = document.getElementById('clearPartFrom') && document.getElementById('clearPartFrom').value;
   const toVal = document.getElementById('clearPartTo') && document.getElementById('clearPartTo').value;
-  if (!fromVal && !toVal) {
-    if (!confirm('未选时段将清空全部名单，确定吗？')) return;
-  } else {
-    if (!confirm('确定清除所选时段内的名单？')) return;
-  }
+  const detail = (!fromVal && !toVal) ? '全部名单' : `${fromVal || '开始'} ~ ${toVal || '结束'}`;
+  askOperator('清除抽奖名单', detail, function() { clearParticipantsCore(); });
+}
+
+function clearParticipantsCore() {
+  const fromVal = document.getElementById('clearPartFrom') && document.getElementById('clearPartFrom').value;
+  const toVal = document.getElementById('clearPartTo') && document.getElementById('clearPartTo').value;
 
   const next = {};
   if (fromVal || toVal) {
@@ -3832,9 +3978,10 @@ function deleteSelectedParticipants() {
     showToast('请先勾选要删除的名单');
     return;
   }
-  if (!confirm(`确定删除已勾选的 ${ids.length} 人？\n会同时删除抽奖名单和中奖记录，之后该宠爱ID和账号可以重新登录。`)) return;
-  releaseMembers(ids);
-  showToast('已删除，该会员可以重新登录');
+  askOperator('删除抽奖名单', ids.join('、'), function() {
+    releaseMembers(ids);
+    showToast('已删除，该会员可以重新登录');
+  });
 }
 
 function releaseMembers(ids) {
@@ -3867,19 +4014,23 @@ function deleteSelectedWinners() {
     showToast('请先勾选要删除的中奖记录');
     return;
   }
-  if (!confirm(`确定删除已勾选的 ${keys.length} 条中奖记录？`)) return;
-
-  if (db && isFirebaseReady) {
-    const updates = {};
-    keys.forEach(k => { updates['winners/' + k] = null; });
-    db.ref().update(updates);
-  } else {
-    winners = winners.filter((w, i) => !keys.includes(w._key || String(i)));
-    localStorage.setItem(storeKey('diamond_lottery_winners'), JSON.stringify(winners));
-    renderWinnerTable();
-    renderSidePanel();
-  }
-  showToast('已删除勾选中奖记录');
+  const detail = keys.map(k => {
+    const w = winners.find(x => x._key === k);
+    return w ? `${w.winCode || '-'} ${w.name || ''}(${w.id || ''}) ${w.prizeName || ''}` : k;
+  }).join('；');
+  askOperator('删除中奖记录', detail, function() {
+    if (db && isFirebaseReady) {
+      const updates = {};
+      keys.forEach(k => { updates['winners/' + k] = null; });
+      db.ref().update(updates);
+    } else {
+      winners = winners.filter((w, i) => !keys.includes(w._key || String(i)));
+      localStorage.setItem(storeKey('diamond_lottery_winners'), JSON.stringify(winners));
+      renderWinnerTable();
+      renderSidePanel();
+    }
+    showToast('已删除勾选中奖记录');
+  });
 }
 
 function renderCheckinTable() {
@@ -3917,7 +4068,14 @@ function deleteSelectedCheckins() {
     showToast('请先勾选要删除的签到记录');
     return;
   }
-  if (!confirm(`确定删除已勾选的 ${keys.length} 条签到记录？`)) return;
+  const detail = keys.map(k => {
+    const c = checkins.find(x => x._key === k);
+    return c ? `${c.name || ''}(${c.id || ''}) ${c.date || ''}` : k;
+  }).join('；');
+  askOperator('删除签到记录', detail, function() { deleteSelectedCheckinsCore(keys); });
+}
+
+function deleteSelectedCheckinsCore(keys) {
   if (db && isFirebaseReady) {
     const updates = {};
     keys.forEach(k => { updates['checkins/' + k] = null; });
@@ -4045,11 +4203,13 @@ function exportWinners() {
 function clearChat() {
   const fromVal = document.getElementById('clearChatFrom') && document.getElementById('clearChatFrom').value;
   const toVal = document.getElementById('clearChatTo') && document.getElementById('clearChatTo').value;
-  if (!fromVal && !toVal) {
-    if (!confirm('未选时段将清空全部聊天记录，确定吗？')) return;
-  } else {
-    if (!confirm('确定清除所选时段内的聊天记录？')) return;
-  }
+  const detail = (!fromVal && !toVal) ? '全部聊天' : `${fromVal || '开始'} ~ ${toVal || '结束'}`;
+  askOperator('清除聊天记录', detail, function() { clearChatCore(); });
+}
+
+function clearChatCore() {
+  const fromVal = document.getElementById('clearChatFrom') && document.getElementById('clearChatFrom').value;
+  const toVal = document.getElementById('clearChatTo') && document.getElementById('clearChatTo').value;
 
   if (!db || !isFirebaseReady) {
     showToast('云端未连接');
@@ -4122,6 +4282,16 @@ function loadSettingsForm() {
 }
 
 function saveSettings() {
+  const active = document.querySelector('.tab-content.active');
+  const id = active ? active.id : '';
+  let action = '保存设置';
+  if (id === 'tab-starSettings') action = '保存集星设置';
+  else if (id === 'tab-checkinSettings') action = '保存签到设置';
+  else if (id === 'tab-settings') action = '保存转盘设置';
+  askOperator(action, currentDept().name, function() { saveSettingsCore(); });
+}
+
+function saveSettingsCore() {
   const pwd = document.getElementById('settingPassword').value.trim();
   const max = Number(document.getElementById('settingMaxSpins').value) || 1;
   settings.password = pwd || 'admin123';
@@ -4173,6 +4343,10 @@ function saveSettings() {
 }
 
 function setOpenNow() {
+  askOperator('立即开放抽奖', currentDept().name, function() { setOpenNowCore(); });
+}
+
+function setOpenNowCore() {
   settings.openTime = '';
   document.getElementById('settingOpenTime').value = '';
   if (db && isFirebaseReady) {
@@ -4267,8 +4441,10 @@ function renderEntryParticipants() {
 }
 
 function resetAllData() {
-  if (!confirm('确定重置当前部门的奖品、名单和记录？其他部门不会受影响。')) return;
-  if (!confirm('再次确认：真的要全部清空吗？')) return;
+  askOperator('重置全部数据', currentDept().name + '（奖品、名单、记录）', function() { resetAllDataCore(); });
+}
+
+function resetAllDataCore() {
 
   if (db && isFirebaseReady) {
     db.ref().update({
