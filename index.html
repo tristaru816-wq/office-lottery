@@ -30,7 +30,7 @@
 
   body {
     font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
-    background: linear-gradient(160deg, #ffe9f6 0%, #f3e7ff 45%, #e7f4ff 100%);
+    background: linear-gradient(165deg, #fff6f2 0%, #ffe8ee 38%, #f3fff6 72%, #fff8e8 100%);
     min-height: 100vh;
     color: var(--white);
     overflow-x: hidden;
@@ -40,10 +40,10 @@
     content: "";
     position: fixed;
     inset: 0;
-    background-image: 
-      radial-gradient(circle at 12% 18%, rgba(255,182,214,0.45) 0%, transparent 42%),
-      radial-gradient(circle at 88% 12%, rgba(186,164,255,0.4) 0%, transparent 40%),
-      radial-gradient(circle at 80% 80%, rgba(255,214,236,0.55) 0%, transparent 46%);
+    background-image:
+      radial-gradient(circle at 8% 12%, rgba(196, 48, 62, 0.16) 0%, transparent 34%),
+      radial-gradient(circle at 92% 8%, rgba(46, 125, 78, 0.16) 0%, transparent 32%),
+      radial-gradient(circle at 78% 88%, rgba(242, 185, 75, 0.22) 0%, transparent 36%);
     pointer-events: none;
     z-index: 0;
   }
@@ -51,9 +51,28 @@
   .diamond-pattern {
     position: fixed;
     inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Ctext x='8' y='28' font-size='16' fill='rgba(255,140,190,0.18)'%3E%E2%99%A5%3C/text%3E%3Ctext x='40' y='58' font-size='14' fill='rgba(160,130,230,0.16)'%3E%E2%98%86%3C/text%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Ctext x='8' y='28' font-size='18' fill='rgba(196,48,62,0.16)'%3E%E2%9D%84%3C/text%3E%3Ctext x='62' y='54' font-size='16' fill='rgba(46,125,78,0.16)'%3E%F0%9F%8C%B2%3C/text%3E%3Ctext x='18' y='92' font-size='15' fill='rgba(196,48,62,0.14)'%3E%F0%9F%8E%81%3C/text%3E%3Ctext x='74' y='104' font-size='14' fill='rgba(242,185,75,0.22)'%3E%E2%AD%90%3C/text%3E%3C/svg%3E");
     pointer-events: none;
     z-index: 0;
+  }
+
+  .snow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .snow span {
+    position: absolute;
+    top: -12px;
+    color: rgba(255,255,255,0.85);
+    text-shadow: 0 0 6px rgba(180,210,255,0.8);
+    animation: fall linear infinite;
+    pointer-events: none;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh); }
   }
 
   .container {
@@ -200,10 +219,13 @@
 
   .btn-primary {
     width: 100%;
-    background: linear-gradient(135deg, var(--red) 0%, var(--red-dark) 100%);
+    background: linear-gradient(135deg, #c4303e 0%, #2e7d4e 100%);
     color: white;
-    box-shadow: 0 8px 24px rgba(230,57,70,0.4);
+    box-shadow: 0 8px 24px rgba(196,48,62,0.28);
+    border: 2px solid rgba(255,255,255,0.55);
   }
+  .btn-primary::before { content: "🎄 "; }
+  .btn-primary::after { content: " 🎁"; }
 
   .btn-primary:hover {
     transform: translateY(-2px);
@@ -339,48 +361,36 @@
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    box-shadow: 
-      0 0 0 10px #fff,
-      0 0 0 18px #ffd0ea,
-      0 18px 40px rgba(180, 110, 170, 0.28);
+    box-shadow:
+      0 0 0 8px #fff,
+      0 0 0 14px #c4303e,
+      0 0 0 20px #2e7d4e,
+      0 18px 40px rgba(120, 60, 60, 0.22);
   }
 
   .wheel-pointer {
     position: absolute;
-    top: -18px;
+    top: -22px;
     left: 50%;
     transform: translateX(-50%);
-    width: 0;
-    height: 0;
-    border-left: 18px solid transparent;
-    border-right: 18px solid transparent;
-    border-top: 36px solid #ff6fae;
-    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.4));
+    font-size: 28px;
     z-index: 10;
-  }
-
-  .wheel-pointer::after {
-    content: "";
-    position: absolute;
-    top: -36px;
-    left: -8px;
-    width: 16px;
-    height: 16px;
-    background: var(--gold);
-    border-radius: 50%;
-    border: 2px solid var(--red);
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,0.25));
+    pointer-events: none;
   }
 
   .spin-btn {
-    background: linear-gradient(135deg, #ff8ec8 0%, #c9a6ff 100%);
+    background: linear-gradient(135deg, #c4303e 0%, #e85a4f 55%, #2e7d4e 100%);
     color: white;
     font-size: 20px;
-    padding: 16px 56px;
+    padding: 16px 48px;
     border-radius: 50px;
-    box-shadow: 0 10px 30px rgba(230,57,70,0.5);
-    border: 2px solid rgba(255,255,255,0.2);
-    letter-spacing: 3px;
+    box-shadow: 0 10px 28px rgba(196,48,62,0.35);
+    border: 2px solid #f2d48a;
+    letter-spacing: 2px;
   }
+  .spin-btn::before { content: "🎁 "; }
+  .spin-btn::after { content: " ⭐"; }
 
   .spin-btn:hover:not(:disabled) {
     transform: translateY(-3px) scale(1.03);
@@ -1036,6 +1046,15 @@
 </head>
 <body>
 <div class="diamond-pattern"></div>
+<div class="snow" aria-hidden="true">
+  <span style="left:6%;animation-duration:9s;">❄</span>
+  <span style="left:18%;animation-duration:12s;animation-delay:1s;">❅</span>
+  <span style="left:32%;animation-duration:10s;animation-delay:2s;">❄</span>
+  <span style="left:47%;animation-duration:13s;animation-delay:.5s;">✦</span>
+  <span style="left:61%;animation-duration:11s;animation-delay:1.6s;">❄</span>
+  <span style="left:74%;animation-duration:14s;animation-delay:.8s;">❅</span>
+  <span style="left:88%;animation-duration:9.5s;animation-delay:2.4s;">❄</span>
+</div>
 
 <!-- 同步状态指示 -->
 <div class="sync-status" id="syncStatus">
@@ -1046,9 +1065,9 @@
 <!-- ========== 入口页 ========== -->
 <div id="entryPage">
   <div class="logo-area">
-    <div class="logo-icon">💎</div>
+    <div class="logo-icon">🎄</div>
     <h1>幸运钻石转盘</h1>
-    <p>宠爱宝贝专属 · <span id="deptLabel">星际</span></p>
+    <p>宠爱宝贝专属 · <span id="deptLabel">星际</span> · 圣诞特辑</p>
     <p id="entryDate" style="margin-top:6px;font-size:14px;color:#A94064;"></p>
   </div>
 
@@ -1121,7 +1140,7 @@
   <div class="main-layout">
     <div class="wheel-section">
       <div class="wheel-wrapper">
-        <div class="wheel-pointer"></div>
+        <div class="wheel-pointer">🎄</div>
         <canvas id="wheelCanvas" width="420" height="420"></canvas>
       </div>
 
