@@ -48,37 +48,17 @@
     z-index: 0;
   }
 
-  .diamond-pattern {
-    position: fixed;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg width='220' height='220' viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Ctext x='16' y='40' font-size='16' fill='rgba(196,48,62,0.08)'%3E%E2%9D%84%3C/text%3E%3Ctext x='120' y='130' font-size='15' fill='rgba(46,125,78,0.08)'%3E%F0%9F%8C%B2%3C/text%3E%3Ctext x='40' y='190' font-size='14' fill='rgba(196,48,62,0.07)'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E");
-    pointer-events: none;
-    z-index: 0;
-  }
+  .diamond-pattern { display: none; }
+  .snow { display: none; }
 
-  .snow {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    overflow: hidden;
-  }
-  .snow span {
-    position: absolute;
-    top: -12px;
-    font-size: 12px;
-    opacity: 0.35;
-    color: #d7e7ff;
-    animation: fall linear infinite;
-    pointer-events: none;
-  }
-  @keyframes fall {
-    to { transform: translateY(110vh); }
-  }
-
-  .container {
+  .container, #entryPage, #adminPage, #lotteryPage {
     position: relative;
     z-index: 1;
+  }
+  .panel-card, .entry-card, .table-wrap, table, th, td, .tab-btn, .user-badge, .user-stars, .sync-status {
+    background-color: #fff;
+  }
+  .container {
     max-width: 1100px;
     margin: 0 auto;
     padding: 20px;
